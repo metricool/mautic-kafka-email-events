@@ -34,7 +34,7 @@ final class EventSettings
      */
     public function isEnabled(): bool
     {
-        return (bool) $this->parameters->get(self::ENABLED, false) && '' !== $this->environment();
+        return $this->parameters->get(self::ENABLED, false) && '' !== $this->environment();
     }
 
     /**

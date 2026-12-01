@@ -70,7 +70,7 @@ final class KafkaSettings
      */
     public function schemaId(): int
     {
-        $value = $this->parameters->get(self::SCHEMA_ID, 0);
+        $value = $this->parameters->get(self::SCHEMA_ID);
 
         return is_numeric($value) ? max(0, (int) $value) : 0;
     }
