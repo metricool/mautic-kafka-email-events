@@ -8,14 +8,11 @@ use MauticPlugin\KafkaEmailEventsBundle\Kafka\DeliveryFailedException;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\KafkaRecord;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\RdKafkaEventProducer;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\KafkaSettings;
-use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\Parameters;
+use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\AbstractParametersTestCase;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\SpyLogger;
-use PHPUnit\Framework\TestCase;
 
-final class RdKafkaEventProducerTest extends TestCase
+final class RdKafkaEventProducerTest extends AbstractParametersTestCase
 {
-    use Parameters;
-
     /**
      * Nothing to write needs no Kafka and no extension.
      *
