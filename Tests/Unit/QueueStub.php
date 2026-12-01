@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\KafkaEmailEventsBundle\Tests\Unit;
 
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
 
@@ -38,30 +39,40 @@ final class QueueStub implements ReceiverInterface
     public array $unacknowledged = [];
 
     /**
+     * Number of times the queue was read, empty reads included.
+     */
+    public int $readCount = 0;
+
+    /**
      * A queue that hands out one message per call, as RabbitMQ does.
      *
-     * @param list<object> $messages Messages in the queue, in order
+     * @param list<object>   $messages   Messages in the queue, in order
+     * @param MockClock|null $clock      Clock moved one second forward on every read, as a read takes time, or null to leave time alone
+     * @param bool           $isYielding Whether reads hand out a generator, as the AMQP transport does, instead of an array
      */
-    public function __construct(array $messages)
-    {
+    public function __construct(
+        array $messages,
+        private readonly ?MockClock $clock = null,
+        private readonly bool $isYielding = false,
+    ) {
         $this->waiting = array_map(static fn (object $message): Envelope => new Envelope($message), $messages);
     }
 
     /**
      * Hand out the next message, or nothing when the queue is empty.
      *
-     * @return list<Envelope> Zero or one message
+     * @return iterable<Envelope> Zero or one message
      */
     public function get(): iterable
     {
-        $next = array_shift($this->waiting);
-        if (null === $next) {
-            return [];
-        }
+        ++$this->readCount;
+        $this->clock?->sleep(1);
 
-        $this->unacknowledged[] = $next;
+        $next      = array_shift($this->waiting);
+        $envelopes = null === $next ? [] : [$next];
+        array_push($this->unacknowledged, ...$envelopes);
 
-        return [$next];
+        return $this->isYielding ? self::generatorOf($envelopes) : $envelopes;
     }
 
     /**
@@ -110,5 +121,17 @@ final class QueueStub implements ReceiverInterface
     private function settle(Envelope $envelope): void
     {
         $this->unacknowledged = array_values(array_filter($this->unacknowledged, static fn (Envelope $handedOut): bool => $handedOut !== $envelope));
+    }
+
+    /**
+     * Return a generator that yields the given messages one by one.
+     *
+     * @param list<Envelope> $envelopes Messages to yield
+     *
+     * @return \Generator<int, Envelope> The messages
+     */
+    private static function generatorOf(array $envelopes): \Generator
+    {
+        yield from $envelopes;
     }
 }
