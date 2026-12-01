@@ -52,6 +52,7 @@ final class EmailEventBatchSerializer implements SerializerInterface
      * @return array{body: string, headers: array<string, string>} Body and headers for the queue
      *
      * @throws \InvalidArgumentException When the envelope does not hold a batch of events
+     * @throws \JsonException            When an event cannot be written as JSON
      */
     public function encode(Envelope $envelope): array
     {
