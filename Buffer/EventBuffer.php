@@ -59,8 +59,6 @@ final class EventBuffer
 
         if (count($this->events) >= $this->settings->batchSize()) {
             $this->flush();
-
-            return;
         }
 
         $this->flushWhenDue();

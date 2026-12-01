@@ -14,7 +14,7 @@ final class BusSpy implements MessageBusInterface
      *
      * @var list<object>
      */
-    public array $dispatched = [];
+    private array $dispatchedMessages = [];
 
     /**
      * A bus that keeps what it is given, or throws when told to.
@@ -28,8 +28,8 @@ final class BusSpy implements MessageBusInterface
     /**
      * Keep the message, or throw the configured failure.
      *
-     * @param object $message Message or envelope
-     * @param array<mixed> $stamps Stamps, unused
+     * @param object       $message Message or envelope
+     * @param array<mixed> $stamps  Stamps, unused
      *
      * @return Envelope The message in an envelope
      *
@@ -41,8 +41,18 @@ final class BusSpy implements MessageBusInterface
             throw $this->failure;
         }
 
-        $this->dispatched[] = $message;
+        $this->dispatchedMessages[] = $message;
 
         return Envelope::wrap($message);
+    }
+
+    /**
+     * Return the messages dispatched so far, in order.
+     *
+     * @return list<object> Dispatched messages
+     */
+    public function dispatchedMessages(): array
+    {
+        return $this->dispatchedMessages;
     }
 }

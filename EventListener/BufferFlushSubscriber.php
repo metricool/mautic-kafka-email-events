@@ -70,8 +70,6 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
     {
         if ($event->isWorkerIdle()) {
             $this->buffer->flush();
-
-            return;
         }
 
         $this->buffer->flushWhenDue();
