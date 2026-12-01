@@ -1,0 +1,32 @@
+{
+    "$schema": "https://raw.githubusercontent.com/infection/infection/master/resources/schema.json",
+    "source": {
+        "directories": [
+            "Buffer",
+            "Command",
+            "DependencyInjection",
+            "Event",
+            "EventListener",
+            "Kafka",
+            "Messenger",
+            "Settings"
+        ],
+        "excludes": [
+            "Kafka/RdKafkaEventProducer.php"
+        ]
+    },
+    "phpUnit": {
+        "configDir": ".",
+        "customPath": "../../bin/phpunit"
+    },
+    "tmpDir": "../../var/cache/infection-kafka-email-events",
+    "logs": {
+        "text": "../../var/logs/infection-kafka-email-events.log",
+        "summary": "../../var/logs/infection-kafka-email-events-summary.log"
+    },
+    "mutators": {
+        "@default": true
+    },
+    "minMsi": 90,
+    "minCoveredMsi": 90
+}

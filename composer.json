@@ -1,0 +1,34 @@
+{
+    "name": "metricool/mautic-kafka-email-events",
+    "description": "Sends Mautic's email events to Apache Kafka as Avro records",
+    "type": "mautic-plugin",
+    "license": "GPL-3.0-or-later",
+    "keywords": ["mautic", "plugin", "kafka", "avro", "schema-registry", "email", "events", "analytics"],
+    "homepage": "https://github.com/metricool/mautic-kafka-email-events",
+    "require": {
+        "php": ">=8.2 <8.5",
+        "ext-json": "*",
+        "mautic/core-lib": "^7.2",
+        "flix-tech/avro-php": "^5.2",
+        "ramsey/uuid": "^4.7",
+        "symfony/amqp-messenger": "^7.4"
+    },
+    "suggest": {
+        "ext-rdkafka": "Needed by the relay command that writes the events to Kafka"
+    },
+    "extra": {
+        "install-directory-name": "KafkaEmailEventsBundle"
+    },
+    "autoload": {
+        "psr-4": {
+            "MauticPlugin\\KafkaEmailEventsBundle\\": ""
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "MauticPlugin\\KafkaEmailEventsBundle\\Tests\\": "Tests"
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
