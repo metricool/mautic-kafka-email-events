@@ -12,9 +12,10 @@
             "Settings"
         ],
         "excludes": [
-            "Kafka/RdKafkaEventProducer.php"
+            "RdKafkaEventProducer.php"
         ]
     },
+    "bootstrap": "../../vendor/autoload.php",
     "phpUnit": {
         "configDir": ".",
         "customPath": "../../bin/phpunit"
@@ -27,6 +28,6 @@
     "mutators": {
         "@default": true
     },
-    "minMsi": 90,
-    "minCoveredMsi": 90
+    "minMsi": 95,
+    "minCoveredMsi": 95
 }
