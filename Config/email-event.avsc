@@ -1,0 +1,12 @@
+{
+  "type": "record",
+  "name": "Event",
+  "namespace": "mautic.email",
+  "fields": [
+    {"name": "eventId", "type": {"type": "string", "logicalType": "uuid"}},
+    {"name": "eventName", "type": "string"},
+    {"name": "eventTime", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "userId", "type": ["null", "string"], "default": null},
+    {"name": "properties", "type": "string", "default": "{}"}
+  ]
+}
