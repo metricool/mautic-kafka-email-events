@@ -15,7 +15,6 @@
             "RdKafkaEventProducer.php"
         ]
     },
-    "bootstrap": "../../vendor/autoload.php",
     "phpUnit": {
         "configDir": ".",
         "customPath": "../../bin/phpunit"
