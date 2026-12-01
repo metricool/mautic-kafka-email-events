@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\KafkaEmailEventsBundle\Command;
 
+use MauticPlugin\KafkaEmailEventsBundle\Event\EmailEvent;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\AvroEncoder;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\DeliveryFailedException;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\EncodingFailedException;
@@ -171,7 +172,7 @@ final class RelayCommand extends Command
     {
         $schemaId = $this->kafkaSettings->schemaId();
 
-        return array_map(fn ($event): KafkaRecord => $this->encoder->record($event, $schemaId), $batch->events);
+        return array_map(fn (EmailEvent $event): KafkaRecord => $this->encoder->record($event, $schemaId), $batch->events);
     }
 
     /**

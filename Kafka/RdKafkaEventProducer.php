@@ -52,9 +52,19 @@ final class RdKafkaEventProducer implements EventProducer
         }
 
         $result = $producer->flush($this->settings->deliveryTimeoutMs());
-        if (RD_KAFKA_RESP_ERR_NO_ERROR !== $result || $this->failedDeliveries > 0) {
-            throw new DeliveryFailedException(sprintf('Kafka did not acknowledge every one of %d records: %d failed, flush result %d.', count($records), $this->failedDeliveries, $result));
+        if (RD_KAFKA_RESP_ERR_NO_ERROR !== $result || $this->failedDeliveryCount() > 0) {
+            throw new DeliveryFailedException(sprintf('Kafka did not acknowledge every one of %d records: %d failed, flush result %d.', count($records), $this->failedDeliveryCount(), $result));
         }
+    }
+
+    /**
+     * Return how many records of the current delivery Kafka reported as failed, as counted by the delivery report callback during the flush.
+     *
+     * @return int Failed records
+     */
+    private function failedDeliveryCount(): int
+    {
+        return $this->failedDeliveries;
     }
 
     /**
