@@ -17,6 +17,7 @@ use MauticPlugin\KafkaEmailEventsBundle\Message\EmailEventBatch;
 use MauticPlugin\KafkaEmailEventsBundle\Messenger\EmailEventBatchSerializer;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
 
 final class KafkaEmailEventsExtensionTest extends TestCase
 {
@@ -30,10 +31,14 @@ final class KafkaEmailEventsExtensionTest extends TestCase
         $container = new ContainerBuilder();
         (new KafkaEmailEventsExtension())->prepend($container);
 
-        $messenger = $container->getExtensionConfig('framework')[0]['messenger'];
-
-        self::assertSame(['email_events' => KafkaEmailEventsExtension::transportConfiguration()], $messenger['transports']);
-        self::assertSame([EmailEventBatch::class => 'email_events'], $messenger['routing']);
+        self::assertSame([
+            [
+                'messenger' => [
+                    'transports' => ['email_events' => KafkaEmailEventsExtension::transportConfiguration()],
+                    'routing'    => [EmailEventBatch::class => 'email_events'],
+                ],
+            ],
+        ], $container->getExtensionConfig('framework'));
     }
 
     /**
@@ -53,23 +58,36 @@ final class KafkaEmailEventsExtensionTest extends TestCase
         self::assertFalse($this->isService($container, EmailEventBatch::class));
         self::assertFalse($this->isService($container, KafkaRecord::class));
         self::assertSame(RdKafkaEventProducer::class, (string) $container->getAlias(EventProducer::class));
-        self::assertSame('messenger.transport.email_events', (string) $container->getDefinition(RelayCommand::class)->getArgument('$receiver'));
+
+        $receiver = $container->getDefinition(RelayCommand::class)->getArgument('$receiver');
+        self::assertInstanceOf(Reference::class, $receiver);
+        self::assertSame('messenger.transport.email_events', (string) $receiver);
     }
 
     /**
-     * The queue is capped and rejects new batches when full, publishes are confirmed, failures are never retried through delay queues, and the body is plain JSON.
+     * The transport has its own exchange and queue, the queue is capped and rejects new batches when full, publishes are confirmed, failures are never retried through delay queues, and the body is plain JSON.
      *
      * @return void
      */
-    public function testQueueIsCappedAndConfirmed(): void
+    public function testTransportHasItsOwnCappedAndConfirmedQueue(): void
     {
-        $transport = KafkaEmailEventsExtension::transportConfiguration();
-
-        self::assertSame('%env(messenger-nullable:MAUTIC_MESSENGER_DSN_EMAIL_EVENTS)%', $transport['dsn']);
-        self::assertSame(EmailEventBatchSerializer::class, $transport['serializer']);
-        self::assertSame(['x-max-length' => 200, 'x-overflow' => 'reject-publish'], $transport['options']['queues']['email_events']['arguments']);
-        self::assertSame(5, $transport['options']['confirm_timeout']);
-        self::assertSame(['max_retries' => 0], $transport['retry_strategy']);
+        self::assertSame([
+            'dsn'        => '%env(messenger-nullable:MAUTIC_MESSENGER_DSN_EMAIL_EVENTS)%',
+            'serializer' => EmailEventBatchSerializer::class,
+            'options'    => [
+                'exchange' => ['name' => 'email_events'],
+                'queues'   => [
+                    'email_events' => [
+                        'arguments' => [
+                            'x-max-length' => 200,
+                            'x-overflow'   => 'reject-publish',
+                        ],
+                    ],
+                ],
+                'confirm_timeout' => 5,
+            ],
+            'retry_strategy' => ['max_retries' => 0],
+        ], KafkaEmailEventsExtension::transportConfiguration());
     }
 
     /**
