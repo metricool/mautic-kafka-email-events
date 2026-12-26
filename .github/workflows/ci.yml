@@ -26,18 +26,21 @@ env:
 
 jobs:
   latest:
-    name: Latest Mautic 7.2
+    name: Latest Mautic 7.2 and 7.3
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      version: ${{ steps.find.outputs.version }}
+      version-7-2: ${{ steps.find.outputs.version-7-2 }}
+      version-7-3: ${{ steps.find.outputs.version-7-3 }}
     steps:
-      - name: Find the latest 7.2 release
+      - name: Find the latest 7.2 and 7.3 releases
         id: find
         run: |
-          version="$(git ls-remote --tags --refs https://github.com/mautic/mautic.git 'refs/tags/7.2.*' | sed 's#.*refs/tags/##' | grep -E '^7\.2\.[0-9]+$' | sort -V | tail -n 1)"
-          test -n "${version}"
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          for minor in 2 3; do
+            version="$(git ls-remote --tags --refs https://github.com/mautic/mautic.git "refs/tags/7.${minor}.*" | sed 's#.*refs/tags/##' | grep -E "^7\.${minor}\.[0-9]+$" | sort -V | tail -n 1)"
+            test -n "${version}"
+            echo "version-7-${minor}=${version}" >> "${GITHUB_OUTPUT}"
+          done
 
   tests:
     name: Tests on Mautic ${{ matrix.mautic }}, PHP ${{ matrix.php }}
@@ -50,11 +53,13 @@ jobs:
         include:
           - mautic: '7.2.0'
             php: '8.3'
-          - mautic: ${{ needs.latest.outputs.version }}
-            php: '8.2'
-          - mautic: ${{ needs.latest.outputs.version }}
+          - mautic: ${{ needs.latest.outputs.version-7-2 }}
             php: '8.3'
-          - mautic: ${{ needs.latest.outputs.version }}
+          - mautic: ${{ needs.latest.outputs.version-7-3 }}
+            php: '8.2'
+          - mautic: ${{ needs.latest.outputs.version-7-3 }}
+            php: '8.3'
+          - mautic: ${{ needs.latest.outputs.version-7-3 }}
             php: '8.4'
     services:
       database:
@@ -95,7 +100,7 @@ jobs:
         run: php bin/phpunit -c "${PLUGIN_DIR}/phpunit.xml.dist"
 
   checks:
-    name: Static checks on Mautic ${{ needs.latest.outputs.version }}
+    name: Static checks on Mautic ${{ needs.latest.outputs.version-7-3 }}
     needs: latest
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -118,7 +123,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: mautic/mautic
-          ref: ${{ needs.latest.outputs.version }}
+          ref: ${{ needs.latest.outputs.version-7-3 }}
           persist-credentials: false
 
       - name: Check out the plugin
@@ -148,7 +153,7 @@ jobs:
           php bin/phpstan analyse -c "${PLUGIN_DIR}/phpstan.neon" --no-progress
 
   mutation:
-    name: Mutation tests on Mautic ${{ needs.latest.outputs.version }}
+    name: Mutation tests on Mautic ${{ needs.latest.outputs.version-7-3 }}
     needs: latest
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -171,7 +176,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: mautic/mautic
-          ref: ${{ needs.latest.outputs.version }}
+          ref: ${{ needs.latest.outputs.version-7-3 }}
           persist-credentials: false
 
       - name: Check out the plugin
