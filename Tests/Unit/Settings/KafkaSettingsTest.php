@@ -66,6 +66,7 @@ final class KafkaSettingsTest extends AbstractParametersTestCase
         self::assertSame(0, $settings->schemaId());
         self::assertSame('plaintext', $settings->securityProtocol());
         self::assertSame('', $settings->saslMechanism());
+        self::assertSame('', $settings->caFile());
         self::assertSame(30000, $settings->deliveryTimeoutMs());
         self::assertSame('', $settings->saslUsername());
         self::assertSame('', $settings->saslPassword());
@@ -91,7 +92,7 @@ final class KafkaSettingsTest extends AbstractParametersTestCase
     }
 
     /**
-     * Brokers, topic and SASL mechanism are trimmed, and the mechanism is upper case.
+     * Brokers, topic, SASL mechanism and CA file are trimmed, and the mechanism is upper case.
      *
      * @return void
      */
@@ -101,11 +102,61 @@ final class KafkaSettingsTest extends AbstractParametersTestCase
             KafkaSettings::BROKERS        => ' kafka-1:9092,kafka-2:9092 ',
             KafkaSettings::TOPIC          => ' email-events ',
             KafkaSettings::SASL_MECHANISM => ' plain ',
+            KafkaSettings::CA_FILE        => ' /etc/kafka/ca.crt ',
         ]));
 
         self::assertSame('kafka-1:9092,kafka-2:9092', $settings->brokers());
         self::assertSame('email-events', $settings->topic());
         self::assertSame('PLAIN', $settings->saslMechanism());
+        self::assertSame('/etc/kafka/ca.crt', $settings->caFile());
+    }
+
+    /**
+     * Without a CA file and a SASL mechanism the producer gets neither, even when the environment holds credentials.
+     *
+     * @return void
+     */
+    public function testProducerConfigurationLeavesOutWhatIsNotSet(): void
+    {
+        $_ENV[KafkaSettings::SASL_USERNAME_ENV] = 'example-user';
+
+        $settings = new KafkaSettings($this->parameters([KafkaSettings::BROKERS => 'kafka:9092']));
+
+        self::assertSame([
+            'metadata.broker.list' => 'kafka:9092',
+            'security.protocol'    => 'plaintext',
+            'acks'                 => 'all',
+            'enable.idempotence'   => 'true',
+            'compression.type'     => 'lz4',
+            'linger.ms'            => '20',
+            'message.timeout.ms'   => '30000',
+        ], $settings->producerConfiguration());
+    }
+
+    /**
+     * With a sign-in the producer gets the CA file, the mechanism and the credentials from the environment.
+     *
+     * @return void
+     */
+    public function testProducerConfigurationHoldsTheSignIn(): void
+    {
+        $_ENV[KafkaSettings::SASL_USERNAME_ENV] = 'example-user';
+        $_ENV[KafkaSettings::SASL_PASSWORD_ENV] = 'example-password-not-real';
+
+        $configuration = (new KafkaSettings($this->parameters([
+            KafkaSettings::BROKERS             => 'kafka:9092',
+            KafkaSettings::SECURITY_PROTOCOL   => 'SASL_SSL',
+            KafkaSettings::SASL_MECHANISM      => 'SCRAM-SHA-512',
+            KafkaSettings::CA_FILE             => '/etc/kafka/ca.crt',
+            KafkaSettings::DELIVERY_TIMEOUT_MS => 5000,
+        ])))->producerConfiguration();
+
+        self::assertSame('sasl_ssl', $configuration['security.protocol']);
+        self::assertSame('/etc/kafka/ca.crt', $configuration['ssl.ca.location']);
+        self::assertSame('SCRAM-SHA-512', $configuration['sasl.mechanisms']);
+        self::assertSame('example-user', $configuration['sasl.username']);
+        self::assertSame('example-password-not-real', $configuration['sasl.password']);
+        self::assertSame('5000', $configuration['message.timeout.ms']);
     }
 
     /**
