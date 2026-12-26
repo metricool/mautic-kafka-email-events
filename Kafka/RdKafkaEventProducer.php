@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace MauticPlugin\KafkaEmailEventsBundle\Kafka;
 
+use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\KafkaSettings;
-use Psr\Log\LoggerInterface;
 
 final class RdKafkaEventProducer implements EventProducer
 {
@@ -13,58 +13,94 @@ final class RdKafkaEventProducer implements EventProducer
 
     private ?\RdKafka\ProducerTopic $topic = null;
 
-    private int $failedDeliveries = 0;
+    private ?int $firstDeliveryError = null;
 
     /**
      * Write records with librdkafka through the rdkafka extension, every replica acknowledging, idempotent.
      *
-     * @param KafkaSettings   $settings Brokers, topic, security and timeout
-     * @param LoggerInterface $logger   Logger for librdkafka's errors
+     * @param KafkaSettings $settings   Brokers, topic, security and timeout
+     * @param FailureLog    $failureLog Log for librdkafka's errors and records left out
      */
     public function __construct(
         private readonly KafkaSettings $settings,
-        private readonly LoggerInterface $logger,
+        private readonly FailureLog $failureLog,
     ) {
     }
 
     /**
-     * Write records to Kafka and return only once Kafka has acknowledged every one of them.
+     * Write records to Kafka and return only once Kafka has acknowledged every one of them. A record too large to ever be written is logged and left out.
      *
      * @param list<KafkaRecord> $records Records to write, in order
      *
-     * @return void
+     * @return int Number of records Kafka acknowledged
      *
-     * @throws DeliveryFailedException When the extension is missing, or any record was not acknowledged in time
+     * @throws DeliveryFailedException When the extension is missing, a setting is wrong, or any other record was not acknowledged in time
      */
-    public function deliver(array $records): void
+    public function deliver(array $records): int
     {
         if ([] === $records) {
-            return;
+            return 0;
         }
 
-        $producer               = $this->producer();
-        $topic                  = $this->topic ??= $producer->newTopic($this->settings->topic());
-        $this->failedDeliveries = 0;
+        $this->firstDeliveryError = null;
+        $queuedCount              = 0;
 
-        foreach ($records as $record) {
-            $topic->produce(RD_KAFKA_PARTITION_UA, 0, $record->value, $record->key);
-            $producer->poll(0);
+        try {
+            $producer = $this->producer();
+            $topic    = $this->topic ??= $producer->newTopic($this->settings->topic());
+            foreach ($records as $record) {
+                $queuedCount += $this->queueRecord($topic, $record) ? 1 : 0;
+                $producer->poll(0);
+            }
+
+            $flushError = $producer->flush($this->settings->deliveryTimeoutMs());
+        } catch (\RdKafka\Exception $exception) {
+            throw new DeliveryFailedException('librdkafka failed: '.$exception->getMessage(), 0, $exception);
         }
 
-        $result = $producer->flush($this->settings->deliveryTimeoutMs());
-        if (RD_KAFKA_RESP_ERR_NO_ERROR !== $result || $this->failedDeliveryCount() > 0) {
-            throw new DeliveryFailedException(sprintf('Kafka did not acknowledge every one of %d records: %d failed, flush result %d.', count($records), $this->failedDeliveryCount(), $result));
+        $error = $this->firstDeliveryError() ?? $flushError;
+        if (RD_KAFKA_RESP_ERR_NO_ERROR !== $error) {
+            throw new DeliveryFailedException(sprintf('Kafka did not acknowledge every one of %d records: %s.', $queuedCount, rd_kafka_err2str($error)));
         }
+
+        return $queuedCount;
     }
 
     /**
-     * Return how many records of the current delivery Kafka reported as failed, as counted by the delivery report callback during the flush.
+     * Give librdkafka one record to write, or log it and leave it out when it is larger than librdkafka ever sends.
      *
-     * @return int Failed records
+     * @param \RdKafka\ProducerTopic $topic  Topic to write to
+     * @param KafkaRecord            $record Record to write
+     *
+     * @return bool True when librdkafka took the record, false when it is left out
+     *
+     * @throws \RdKafka\Exception When librdkafka does not take the record for any other reason
      */
-    private function failedDeliveryCount(): int
+    private function queueRecord(\RdKafka\ProducerTopic $topic, KafkaRecord $record): bool
     {
-        return $this->failedDeliveries;
+        try {
+            $topic->produce(RD_KAFKA_PARTITION_UA, 0, $record->value, $record->key);
+        } catch (\RdKafka\Exception $exception) {
+            if (RD_KAFKA_RESP_ERR_MSG_SIZE_TOO_LARGE !== $exception->getCode()) {
+                throw $exception;
+            }
+
+            $this->failureLog->write('Kafka email events: a record of {size} bytes with key {key} is too large and was left out.', ['size' => strlen($record->value), 'key' => $record->key]);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Return the first error Kafka reported for a record of the current delivery, as kept by the delivery report callback.
+     *
+     * @return int|null librdkafka error code, null when every report so far is good
+     */
+    private function firstDeliveryError(): ?int
+    {
+        return $this->firstDeliveryError;
     }
 
     /**
@@ -73,6 +109,7 @@ final class RdKafkaEventProducer implements EventProducer
      * @return \RdKafka\Producer The producer
      *
      * @throws DeliveryFailedException When the rdkafka extension is not loaded
+     * @throws \RdKafka\Exception      When librdkafka does not accept a setting
      */
     private function producer(): \RdKafka\Producer
     {
@@ -88,52 +125,28 @@ final class RdKafkaEventProducer implements EventProducer
     }
 
     /**
-     * Return librdkafka's configuration: brokers, security, all replicas acknowledging, idempotence, and the callbacks that count failed deliveries and log errors.
+     * Return librdkafka's configuration: the producer's settings, and the callbacks that keep the first delivery error and log librdkafka's own errors.
      *
      * @return \RdKafka\Conf Producer configuration
+     *
+     * @throws \RdKafka\Exception When librdkafka does not accept a setting
      */
     private function configuration(): \RdKafka\Conf
     {
         $conf = new \RdKafka\Conf();
-        foreach ($this->configurationValues() as $name => $value) {
+        foreach ($this->settings->producerConfiguration() as $name => $value) {
             $conf->set($name, $value);
         }
 
         $conf->setDrMsgCb(function (\RdKafka\Producer $kafka, \RdKafka\Message $message): void {
             if (RD_KAFKA_RESP_ERR_NO_ERROR !== $message->err) {
-                ++$this->failedDeliveries;
+                $this->firstDeliveryError ??= $message->err;
             }
         });
         $conf->setErrorCb(function (\RdKafka\Producer $kafka, int $error, string $reason): void {
-            $this->logger->error('Kafka email events: librdkafka error {error}: {reason}', ['error' => $error, 'reason' => $reason]);
+            $this->failureLog->write('Kafka email events: librdkafka error {error}: {reason}', ['error' => $error, 'reason' => $reason]);
         });
 
         return $conf;
-    }
-
-    /**
-     * Return librdkafka's configuration values, with SASL credentials only when a mechanism is set.
-     *
-     * @return array<string, string> Configuration names and values
-     */
-    private function configurationValues(): array
-    {
-        $values = [
-            'metadata.broker.list' => $this->settings->brokers(),
-            'security.protocol'    => $this->settings->securityProtocol(),
-            'acks'                 => 'all',
-            'enable.idempotence'   => 'true',
-            'compression.type'     => 'lz4',
-            'linger.ms'            => '20',
-            'message.timeout.ms'   => (string) $this->settings->deliveryTimeoutMs(),
-        ];
-
-        if ('' !== $this->settings->saslMechanism()) {
-            $values['sasl.mechanisms'] = $this->settings->saslMechanism();
-            $values['sasl.username']   = $this->settings->saslUsername();
-            $values['sasl.password']   = $this->settings->saslPassword();
-        }
-
-        return $values;
     }
 }
