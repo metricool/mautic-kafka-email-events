@@ -10,17 +10,19 @@ use MauticPlugin\KafkaEmailEventsBundle\Kafka\DeliveryFailedException;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\EncodingFailedException;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\EventProducer;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\KafkaRecord;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
 use MauticPlugin\KafkaEmailEventsBundle\Message\EmailEventBatch;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\KafkaSettings;
 use Psr\Clock\ClockInterface;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
+use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
 
 #[AsCommand(name: RelayCommand::NAME, description: 'Writes the queued email event batches to Kafka')]
@@ -39,7 +41,7 @@ final class RelayCommand extends Command
      * @param AvroEncoder       $encoder       Turns events into Kafka records
      * @param EventProducer     $producer      Writes records to Kafka
      * @param ClockInterface    $clock         Clock for the time limit
-     * @param LoggerInterface   $logger        Logger for dropped batches and stopped runs
+     * @param FailureLog        $failureLog    Log for rejected messages and stopped runs
      */
     public function __construct(
         private readonly EventSettings $eventSettings,
@@ -48,7 +50,7 @@ final class RelayCommand extends Command
         private readonly AvroEncoder $encoder,
         private readonly EventProducer $producer,
         private readonly ClockInterface $clock,
-        private readonly LoggerInterface $logger,
+        private readonly FailureLog $failureLog,
     ) {
         parent::__construct();
     }
@@ -69,7 +71,7 @@ final class RelayCommand extends Command
      * @param InputInterface  $input  Command input
      * @param OutputInterface $output Command output
      *
-     * @return int Success, or failure when the settings are incomplete or Kafka did not take a batch
+     * @return int Success, or failure when the settings are incomplete, Kafka did not take a batch or the queue does not answer
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
@@ -88,8 +90,11 @@ final class RelayCommand extends Command
         try {
             $relayed = $this->relayUntil($this->clock->now()->getTimestamp() + $this->timeLimit($input));
         } catch (DeliveryFailedException $exception) {
-            $this->logger->error('Kafka email events: the relay stopped, the batch stays in the queue: {error}', ['error' => $exception->getMessage()]);
-            $output->writeln('<error>'.$exception->getMessage().'</error>');
+            $this->reportStop('Kafka email events: the relay stopped, the batch stays in the queue: {error}', $exception, $output);
+
+            return Command::FAILURE;
+        } catch (TransportException $exception) {
+            $this->reportStop('Kafka email events: the relay stopped, the queue does not answer: {error}', $exception, $output);
 
             return Command::FAILURE;
         }
@@ -100,19 +105,42 @@ final class RelayCommand extends Command
     }
 
     /**
-     * Relay batches until the queue is empty or the deadline has passed.
+     * Log and show why the relay stopped.
+     *
+     * @param string          $message   Log message with an error placeholder
+     * @param \Throwable      $exception What stopped the relay
+     * @param OutputInterface $output    Command output
+     *
+     * @return void
+     */
+    private function reportStop(string $message, \Throwable $exception, OutputInterface $output): void
+    {
+        $this->failureLog->write($message, ['error' => $exception->getMessage()]);
+        $output->writeln('<error>'.$exception->getMessage().'</error>');
+    }
+
+    /**
+     * Relay batches until the queue is empty or the deadline has passed. A message that cannot be read is logged and passed over, the queue has already dropped it.
      *
      * @param int $deadline Unix time after which no new batch is started
      *
      * @return int Number of events written to Kafka
      *
      * @throws DeliveryFailedException When Kafka did not take a batch
+     * @throws TransportException      When the queue does not answer
      */
     private function relayUntil(int $deadline): int
     {
         $relayed = 0;
         while ($this->clock->now()->getTimestamp() < $deadline) {
-            $envelopes = [...$this->receiver->get()];
+            try {
+                $envelopes = [...$this->receiver->get()];
+            } catch (MessageDecodingFailedException $exception) {
+                $this->failureLog->write('Kafka email events: a message in the queue cannot be read and was rejected: {error}', ['error' => $exception->getMessage()]);
+
+                continue;
+            }
+
             if ([] === $envelopes) {
                 break;
             }
@@ -133,12 +161,13 @@ final class RelayCommand extends Command
      * @return int Number of events written
      *
      * @throws DeliveryFailedException When Kafka did not take the batch, which then stays unacknowledged
+     * @throws TransportException      When the queue does not answer
      */
     private function relay(Envelope $envelope): int
     {
         $batch = $envelope->getMessage();
         if (!$batch instanceof EmailEventBatch) {
-            $this->logger->error('Kafka email events: a {type} message in the queue was rejected.', ['type' => get_debug_type($batch)]);
+            $this->failureLog->write('Kafka email events: a {type} message in the queue was rejected.', ['type' => get_debug_type($batch)]);
             $this->receiver->reject($envelope);
 
             return 0;
@@ -147,16 +176,16 @@ final class RelayCommand extends Command
         try {
             $records = $this->records($batch);
         } catch (EncodingFailedException $exception) {
-            $this->logger->error('Kafka email events: a batch of {count} events was rejected: {error}', ['count' => count($batch->events), 'error' => $exception->getMessage()]);
+            $this->failureLog->write('Kafka email events: a batch of {count} events was rejected: {error}', ['count' => count($batch->events), 'error' => $exception->getMessage()]);
             $this->receiver->reject($envelope);
 
             return 0;
         }
 
-        $this->producer->deliver($records);
+        $relayed = $this->producer->deliver($records);
         $this->receiver->ack($envelope);
 
-        return count($records);
+        return $relayed;
     }
 
     /**

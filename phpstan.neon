@@ -24,6 +24,9 @@ parameters:
 		consoleApplicationLoader: ../../app/console-application.php
 	ignoreErrors:
 		-
+			identifier: catch.neverThrown
+			path: Command/RelayCommand.php
+		-
 			identifier: symplify.classNameRespectsParentSuffix
 			reportUnmatched: false
 		-
