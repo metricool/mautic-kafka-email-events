@@ -8,6 +8,7 @@ use MauticPlugin\KafkaEmailEventsBundle\Buffer\EventBuffer;
 use MauticPlugin\KafkaEmailEventsBundle\Buffer\UnconfirmedSends;
 use MauticPlugin\KafkaEmailEventsBundle\Event\EmailEvent;
 use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\LostEventLog;
 use MauticPlugin\KafkaEmailEventsBundle\Message\EmailEventBatch;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\AbstractRecordsTestCase;
@@ -26,6 +27,8 @@ final class UnconfirmedSendsTest extends AbstractRecordsTestCase
 
     private EventBuffer $buffer;
 
+    private LostEventLog $lostEventLog;
+
     private UnconfirmedSends $sends;
 
     /**
@@ -36,11 +39,13 @@ final class UnconfirmedSendsTest extends AbstractRecordsTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->bus    = new BusSpy();
-        $this->clock  = new MockClock('2026-12-01 10:00:00');
-        $this->logger = new SpyLogger();
-        $this->buffer = new EventBuffer(new EventSettings($this->parameters(self::SETTINGS)), $this->bus, $this->clock, new FailureLog($this->logger));
-        $this->sends  = new UnconfirmedSends($this->buffer, $this->records(), $this->clock, new FailureLog($this->logger));
+        $this->bus          = new BusSpy();
+        $this->clock        = new MockClock('2026-12-01 10:00:00');
+        $this->logger       = new SpyLogger();
+        $failureLog         = new FailureLog($this->logger);
+        $this->buffer       = new EventBuffer(new EventSettings($this->parameters(self::SETTINGS)), $this->bus, $this->clock, $failureLog);
+        $this->lostEventLog = new LostEventLog($failureLog, $this->clock);
+        $this->sends        = new UnconfirmedSends($this->buffer, $this->records(), $this->clock, $this->lostEventLog);
     }
 
     /**
@@ -182,23 +187,26 @@ final class UnconfirmedSendsTest extends AbstractRecordsTestCase
         self::assertSame([], $this->sentNumbers());
         $records = $this->logger->recordsAt('error');
         self::assertCount(1, $records);
-        self::assertSame('Kafka email events: {count} sends could not be checked and are dropped: {error}', $records[0]['message']);
-        self::assertSame(['count' => 2, 'error' => \Doctrine\DBAL\Exception\TableNotFoundException::class], $records[0]['context']);
+        self::assertSame(2, $records[0]['context']['count']);
+        self::assertSame(\Doctrine\DBAL\Exception\TableNotFoundException::class, $records[0]['context']['error']);
     }
 
     /**
-     * Every group that cannot be checked is counted, so no send is dropped unseen.
+     * Many groups that cannot be checked do not give a line each, and every send of every group is counted, so no send is dropped unseen.
      *
      * @return void
      */
-    public function testCountsEveryGroupItCannotCheck(): void
+    public function testCountsEveryGroupItCannotCheckWithoutALineEach(): void
     {
         $this->database->connection->executeStatement('DROP TABLE test_email_stats');
-        $this->addSends(...range(1, UnconfirmedSends::RECORDS_PER_QUERY + 1));
+        $this->addSends(...range(1, 3 * UnconfirmedSends::RECORDS_PER_QUERY + 1));
 
         $this->sends->confirmAll();
+        $linesOfTheCheck = count($this->logger->recordsAt('error'));
+        $this->lostEventLog->writeLostCount();
 
-        self::assertSame([UnconfirmedSends::RECORDS_PER_QUERY, 1], array_map(static fn (array $record): mixed => $record['context']['count'], $this->logger->recordsAt('error')));
+        self::assertSame(1, $linesOfTheCheck);
+        self::assertSame([UnconfirmedSends::RECORDS_PER_QUERY, 2 * UnconfirmedSends::RECORDS_PER_QUERY + 1], array_map(static fn (array $record): mixed => $record['context']['count'], $this->logger->recordsAt('error')));
     }
 
     /**

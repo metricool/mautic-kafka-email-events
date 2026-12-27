@@ -185,8 +185,6 @@ final class EmailActivityTest extends MauticMysqlTestCase
         $emailId      = (int) $this->email->getId();
         $callback     = self::getContainer()->get(TransportCallback::class);
         $doNotContact = self::getContainer()->get(DoNotContactModel::class);
-        self::assertInstanceOf(TransportCallback::class, $callback);
-        self::assertInstanceOf(DoNotContactModel::class, $doNotContact);
         $this->takeBatches();
 
         $callback->addFailureByContactId($contactIds['bounced'], 'HARD: AWS: NoEmail: smtp; 550 5.1.1 <bounced@example.com> user unknown', DoNotContact::BOUNCED, $emailId);
@@ -246,15 +244,12 @@ final class EmailActivityTest extends MauticMysqlTestCase
      */
     private function saveContact(string $name, array $fields): Lead
     {
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        self::assertInstanceOf(LeadModel::class, $contactModel);
-
         $contact = new Lead();
         $contact->setEmail(str_replace(' ', '-', $name).'@example.com');
         foreach ($fields as $alias => $value) {
             $contact->addUpdatedField($alias, $value);
         }
-        $contactModel->saveEntity($contact);
+        self::getContainer()->get(LeadModel::class)->saveEntity($contact);
 
         return $contact;
     }
@@ -293,12 +288,10 @@ final class EmailActivityTest extends MauticMysqlTestCase
      */
     private function takeBatches(): array
     {
-        $flushSubscriber = self::getContainer()->get(BufferFlushSubscriber::class);
-        $transport       = self::getContainer()->get('messenger.transport.email_events');
-        self::assertInstanceOf(BufferFlushSubscriber::class, $flushSubscriber);
+        $transport = self::getContainer()->get('messenger.transport.email_events');
         self::assertInstanceOf(InMemoryTransport::class, $transport);
 
-        $flushSubscriber->flush();
+        self::getContainer()->get(BufferFlushSubscriber::class)->finishWork();
         $batches = [];
         foreach ($transport->getSent() as $envelope) {
             $batch = $envelope->getMessage();

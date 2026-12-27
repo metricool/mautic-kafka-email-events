@@ -6,7 +6,7 @@ Mautic keeps all its own statistics. The plugin only copies events out.
 
 ## How it works
 
-- Each event is taken from Mautic after Mautic has recorded it. An error in the plugin never reaches Mautic: the event is lost, and the log gets at most one line a minute.
+- Each event is taken from Mautic after Mautic has recorded it. An error in the plugin never reaches Mautic: the event is lost, and the log tells how many were lost, in at most one line a minute and one more when the request, the command or the worker ends.
 - A send counts only when Mautic keeps its record. Mautic saves the record of a send first and deletes it when the send fails, so a send waits 10 to 20 seconds, or until the request, the command or the worker ends, and is then looked up, 500 sends in one query.
 - Events are kept in memory and queued in batches on the plugin's own RabbitMQ queue, never on Mautic's email, hit or failed queues. A batch is queued when it is full, when its oldest event has waited the age limit, and when a request, a command or a worker ends.
 - The queue has a hard length cap. When it is full, new batches are rejected, logged and dropped, so a stopped relay or a stopped Kafka never slows a send.

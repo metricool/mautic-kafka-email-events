@@ -8,6 +8,7 @@ use MauticPlugin\KafkaEmailEventsBundle\Buffer\EventBuffer;
 use MauticPlugin\KafkaEmailEventsBundle\Buffer\UnconfirmedSends;
 use MauticPlugin\KafkaEmailEventsBundle\EventListener\BufferFlushSubscriber;
 use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\LostEventLog;
 use MauticPlugin\KafkaEmailEventsBundle\Message\EmailEventBatch;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\AbstractRecordsTestCase;
@@ -36,9 +37,9 @@ final class BufferFlushSubscriberTest extends AbstractRecordsTestCase
     public function testListensLastToTheEndOfEveryUnitOfWorkAndToWorkerActivity(): void
     {
         self::assertSame([
-            KernelEvents::TERMINATE          => ['flush', -1024],
-            ConsoleEvents::TERMINATE         => ['flush', -1024],
-            WorkerStoppedEvent::class        => ['flush', -1024],
+            KernelEvents::TERMINATE          => ['finishWork', -1024],
+            ConsoleEvents::TERMINATE         => ['finishWork', -1024],
+            WorkerStoppedEvent::class        => ['finishWork', -1024],
             WorkerMessageHandledEvent::class => ['flushWhenDue', -1024],
             WorkerRunningEvent::class        => ['onWorkerRunning', -1024],
         ], BufferFlushSubscriber::getSubscribedEvents());
@@ -225,6 +226,63 @@ final class BufferFlushSubscriberTest extends AbstractRecordsTestCase
     }
 
     /**
+     * The end of the work logs every lost event the log does not have yet, those its last check loses included.
+     *
+     * @param string $eventName Name of the event that ends the unit of work
+     *
+     * @return void
+     */
+    #[DataProvider('endOfWorkEventNames')]
+    public function testEndOfWorkLogsTheRestOfTheLostEvents(string $eventName): void
+    {
+        $logger           = new SpyLogger();
+        $clock            = new MockClock('2026-12-01 10:00:00');
+        $buffer           = $this->buffer(new BusSpy(), $clock);
+        $lostEventLog     = new LostEventLog(new FailureLog($logger), $clock);
+        $unconfirmedSends = new UnconfirmedSends($buffer, $this->records(), $clock, $lostEventLog);
+        $this->database->connection->executeStatement('DROP TABLE test_email_stats');
+        $lostEventLog->add(new \RuntimeException());
+        $unconfirmedSends->add(1, Events::opened(1));
+        $unconfirmedSends->add(2, Events::opened(2));
+
+        $this->dispatcher($buffer, $unconfirmedSends, $lostEventLog)->dispatch(new Event(), $eventName);
+
+        self::assertSame([1, 2], array_map(static fn (array $record): mixed => $record['context']['count'], $logger->records));
+    }
+
+    /**
+     * A worker that goes on, idle or not, keeps to one line a minute.
+     *
+     * @param object $event Event of a worker that goes on
+     *
+     * @return void
+     */
+    #[DataProvider('workerEvents')]
+    public function testAWorkerThatGoesOnLogsNoRest(object $event): void
+    {
+        $logger       = new SpyLogger();
+        $clock        = new MockClock('2026-12-01 10:00:00');
+        $lostEventLog = new LostEventLog(new FailureLog($logger), $clock);
+        $lostEventLog->add(new \RuntimeException());
+        $lostEventLog->add(new \RuntimeException());
+
+        $this->dispatcher($this->buffer(new BusSpy(), $clock), null, $lostEventLog)->dispatch($event);
+
+        self::assertCount(1, $logger->records);
+    }
+
+    /**
+     * Return the events of a worker that goes on.
+     *
+     * @return iterable<string, array{object}> Event by case
+     */
+    public static function workerEvents(): iterable
+    {
+        yield from self::busyWorkerEvents();
+        yield 'idle' => [new WorkerRunningEvent(new Worker([], new BusSpy()), true)];
+    }
+
+    /**
      * Return a buffer switched on, with a batch size of 3 and an age limit of 10 seconds.
      *
      * @param BusSpy    $bus   Bus that receives the batches
@@ -249,13 +307,18 @@ final class BufferFlushSubscriberTest extends AbstractRecordsTestCase
      *
      * @param EventBuffer           $buffer           Buffer the subscriber queues
      * @param UnconfirmedSends|null $unconfirmedSends Sends the subscriber checks, none when null
+     * @param LostEventLog|null     $lostEventLog     Log of the lost events, an empty one when null
      *
      * @return EventDispatcher The dispatcher
      */
-    private function dispatcher(EventBuffer $buffer, ?UnconfirmedSends $unconfirmedSends = null): EventDispatcher
+    private function dispatcher(EventBuffer $buffer, ?UnconfirmedSends $unconfirmedSends = null, ?LostEventLog $lostEventLog = null): EventDispatcher
     {
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new BufferFlushSubscriber($unconfirmedSends ?? $this->unconfirmedSends($buffer, new MockClock()), $buffer));
+        $dispatcher->addSubscriber(new BufferFlushSubscriber(
+            $unconfirmedSends ?? $this->unconfirmedSends($buffer, new MockClock()),
+            $buffer,
+            $lostEventLog ?? new LostEventLog(new FailureLog(new SpyLogger()), new MockClock()),
+        ));
 
         return $dispatcher;
     }
@@ -270,6 +333,6 @@ final class BufferFlushSubscriberTest extends AbstractRecordsTestCase
      */
     private function unconfirmedSends(EventBuffer $buffer, MockClock $clock): UnconfirmedSends
     {
-        return new UnconfirmedSends($buffer, $this->records(), $clock, new FailureLog(new SpyLogger()));
+        return new UnconfirmedSends($buffer, $this->records(), $clock, new LostEventLog(new FailureLog(new SpyLogger()), $clock));
     }
 }

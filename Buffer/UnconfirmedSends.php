@@ -6,7 +6,7 @@ namespace MauticPlugin\KafkaEmailEventsBundle\Buffer;
 
 use MauticPlugin\KafkaEmailEventsBundle\Database\MauticRecords;
 use MauticPlugin\KafkaEmailEventsBundle\Event\EmailEvent;
-use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\LostEventLog;
 use Psr\Clock\ClockInterface;
 
 final class UnconfirmedSends
@@ -37,16 +37,16 @@ final class UnconfirmedSends
     /**
      * Hold sends until it is certain that they happened. Mautic saves the record of a send first, and takes it back when the send fails.
      *
-     * @param EventBuffer    $buffer     Buffer for the sends that happened
-     * @param MauticRecords  $records    Mautic's records
-     * @param ClockInterface $clock      Clock for the wait
-     * @param FailureLog     $failureLog Log for sends that could not be checked
+     * @param EventBuffer    $buffer       Buffer for the sends that happened
+     * @param MauticRecords  $records      Mautic's records
+     * @param ClockInterface $clock        Clock for the wait
+     * @param LostEventLog   $lostEventLog Log for sends that could not be checked
      */
     public function __construct(
         private readonly EventBuffer $buffer,
         private readonly MauticRecords $records,
         private readonly ClockInterface $clock,
-        private readonly FailureLog $failureLog,
+        private readonly LostEventLog $lostEventLog,
     ) {
     }
 
@@ -111,7 +111,7 @@ final class UnconfirmedSends
     }
 
     /**
-     * Pass on the sends whose record is in the database, and log how many could not be checked.
+     * Pass on the sends whose record is in the database, and count those that could not be checked as lost.
      *
      * @param array<int, EmailEvent> $sends Sends by send record id
      *
@@ -123,10 +123,7 @@ final class UnconfirmedSends
             try {
                 $savedIds = $this->records->savedSendRecordIds(array_keys($sendsOfQuery));
             } catch (\Throwable $exception) {
-                $this->failureLog->write('Kafka email events: {count} sends could not be checked and are dropped: {error}', [
-                    'count' => count($sendsOfQuery),
-                    'error' => $exception::class,
-                ]);
+                $this->lostEventLog->add($exception, count($sendsOfQuery));
 
                 continue;
             }

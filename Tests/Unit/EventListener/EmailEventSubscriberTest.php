@@ -226,8 +226,9 @@ final class EmailEventSubscriberTest extends AbstractRecordsTestCase
         $this->clock            = new MockClock(self::NOW);
         $this->logger           = new SpyLogger();
         $failureLog             = new FailureLog($this->logger);
+        $lostEventLog           = new LostEventLog($failureLog, $this->clock);
         $this->buffer           = new EventBuffer($eventSettings, $this->bus, $this->clock, $failureLog);
-        $this->unconfirmedSends = new UnconfirmedSends($this->buffer, $records, $this->clock, $failureLog);
+        $this->unconfirmedSends = new UnconfirmedSends($this->buffer, $records, $this->clock, $lostEventLog);
 
         $dispatcher = new EventDispatcher();
         $dispatcher->addSubscriber(new EmailEventSubscriber(
@@ -238,7 +239,7 @@ final class EmailEventSubscriberTest extends AbstractRecordsTestCase
             new DoNotContactEventMapper($eventSettings, new EventIdFactory(), $eventBuilder, $contactReader, new DoNotContactCommentReader(new TranslatorStub(), new MappingSettings($parameters)), $records, $this->clock),
             $this->unconfirmedSends,
             $this->buffer,
-            new LostEventLog($failureLog, $this->clock),
+            $lostEventLog,
         ));
 
         return $dispatcher;
