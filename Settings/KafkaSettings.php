@@ -18,6 +18,8 @@ final class KafkaSettings
 
     public const SASL_MECHANISM = 'kafka_email_events_sasl_mechanism';
 
+    public const CA_FILE = 'kafka_email_events_ca_file';
+
     public const DELIVERY_TIMEOUT_MS = 'kafka_email_events_delivery_timeout_ms';
 
     public const SASL_USERNAME_ENV = 'KAFKA_EMAIL_EVENTS_SASL_USERNAME';
@@ -98,6 +100,16 @@ final class KafkaSettings
     }
 
     /**
+     * Return the path of the CA file the brokers' certificate is checked against.
+     *
+     * @return string Path of a PEM file, empty to use the CAs the system trusts
+     */
+    public function caFile(): string
+    {
+        return trim($this->stringValue(self::CA_FILE));
+    }
+
+    /**
      * Return how long the relay waits for Kafka to acknowledge a batch.
      *
      * @return int Milliseconds, at least 1000
@@ -107,6 +119,36 @@ final class KafkaSettings
         $value = $this->parameters->get(self::DELIVERY_TIMEOUT_MS, 30000);
 
         return max(1000, is_numeric($value) ? (int) $value : 30000);
+    }
+
+    /**
+     * Return the producer's configuration by librdkafka's own names: every replica acknowledges, writes are idempotent, the CA file only when one is set, and SASL credentials only when a mechanism is set.
+     *
+     * @return array<string, string> Configuration names and values
+     */
+    public function producerConfiguration(): array
+    {
+        $configuration = [
+            'metadata.broker.list' => $this->brokers(),
+            'security.protocol'    => $this->securityProtocol(),
+            'acks'                 => 'all',
+            'enable.idempotence'   => 'true',
+            'compression.type'     => 'lz4',
+            'linger.ms'            => '20',
+            'message.timeout.ms'   => (string) $this->deliveryTimeoutMs(),
+        ];
+
+        if ('' !== $this->caFile()) {
+            $configuration['ssl.ca.location'] = $this->caFile();
+        }
+
+        if ('' !== $this->saslMechanism()) {
+            $configuration['sasl.mechanisms'] = $this->saslMechanism();
+            $configuration['sasl.username']   = $this->saslUsername();
+            $configuration['sasl.password']   = $this->saslPassword();
+        }
+
+        return $configuration;
     }
 
     /**

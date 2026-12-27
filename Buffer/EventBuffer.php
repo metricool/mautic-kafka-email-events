@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace MauticPlugin\KafkaEmailEventsBundle\Buffer;
 
 use MauticPlugin\KafkaEmailEventsBundle\Event\EmailEvent;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
 use MauticPlugin\KafkaEmailEventsBundle\Message\EmailEventBatch;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use Psr\Clock\ClockInterface;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 final class EventBuffer
@@ -28,16 +28,16 @@ final class EventBuffer
     /**
      * Keep events in memory and queue them in batches, so the send never waits on a queue per event.
      *
-     * @param EventSettings       $settings Batch size, age limit and the on/off switch
-     * @param MessageBusInterface $bus      Bus that routes batches to the plugin's transport
-     * @param ClockInterface      $clock    Clock for the age of the oldest event
-     * @param LoggerInterface     $logger   Logger for batches the queue did not take
+     * @param EventSettings       $settings   Batch size, age limit and the on/off switch
+     * @param MessageBusInterface $bus        Bus that routes batches to the plugin's transport
+     * @param ClockInterface      $clock      Clock for the age of the oldest event
+     * @param FailureLog          $failureLog Log for batches the queue did not take
      */
     public function __construct(
         private readonly EventSettings $settings,
         private readonly MessageBusInterface $bus,
         private readonly ClockInterface $clock,
-        private readonly LoggerInterface $logger,
+        private readonly FailureLog $failureLog,
     ) {
     }
 
@@ -99,7 +99,7 @@ final class EventBuffer
         try {
             $this->bus->dispatch($batch);
         } catch (\Throwable $exception) {
-            $this->logger->error('Kafka email events: a batch of {count} events was not queued and is dropped: {error}', [
+            $this->failureLog->write('Kafka email events: a batch of {count} events was not queued and is dropped: {error}', [
                 'count' => count($batch->events),
                 'error' => $exception->getMessage(),
             ]);

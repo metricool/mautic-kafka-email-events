@@ -7,6 +7,7 @@ namespace MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\Command;
 use MauticPlugin\KafkaEmailEventsBundle\Command\RelayCommand;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\AvroEncoder;
 use MauticPlugin\KafkaEmailEventsBundle\Kafka\KafkaRecord;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
 use MauticPlugin\KafkaEmailEventsBundle\Message\EmailEventBatch;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\KafkaSettings;
@@ -21,6 +22,8 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
+use Symfony\Component\Messenger\Exception\TransportException;
 
 final class RelayCommandTest extends AbstractParametersTestCase
 {
@@ -229,6 +232,76 @@ final class RelayCommandTest extends AbstractParametersTestCase
     }
 
     /**
+     * A message that cannot be read is logged with the reason, and the relay goes on with the next one.
+     *
+     * @return void
+     */
+    public function testMessageThatCannotBeReadIsPassedOver(): void
+    {
+        $clock    = new MockClock(self::START_TIME);
+        $queue    = new QueueStub([new MessageDecodingFailedException('The message has no body.'), new EmailEventBatch([Events::opened(1)])], $clock);
+        $logger   = new SpyLogger();
+        $producer = new ProducerStub();
+        $tester   = $this->tester($queue, $producer, $logger, $clock);
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+        self::assertCount(1, $producer->delivered);
+        self::assertCount(1, $queue->acknowledged);
+        self::assertSame("1 events relayed.\n", $tester->getDisplay());
+        self::assertSame([
+            [
+                'level'   => LogLevel::ERROR,
+                'message' => 'Kafka email events: a message in the queue cannot be read and was rejected: {error}',
+                'context' => ['error' => 'The message has no body.'],
+            ],
+        ], $logger->records);
+    }
+
+    /**
+     * A queue that does not answer stops the run, which fails, and the stop is logged and shown with the reason.
+     *
+     * @return void
+     */
+    public function testQueueThatDoesNotAnswerStopsTheRelay(): void
+    {
+        $clock    = new MockClock(self::START_TIME);
+        $queue    = new QueueStub([new EmailEventBatch([Events::opened(1)]), new TransportException('No connection.'), new EmailEventBatch([Events::opened(2)])], $clock);
+        $logger   = new SpyLogger();
+        $producer = new ProducerStub();
+        $tester   = $this->tester($queue, $producer, $logger, $clock);
+
+        self::assertSame(Command::FAILURE, $tester->execute([]));
+        self::assertCount(1, $producer->delivered);
+        self::assertSame(2, $queue->readCount);
+        self::assertSame("No connection.\n", $tester->getDisplay());
+        self::assertSame([
+            [
+                'level'   => LogLevel::ERROR,
+                'message' => 'Kafka email events: the relay stopped, the queue does not answer: {error}',
+                'context' => ['error' => 'No connection.'],
+            ],
+        ], $logger->records);
+    }
+
+    /**
+     * A record too large for Kafka does not hold back its batch, which is acknowledged, and only the written events count.
+     *
+     * @return void
+     */
+    public function testRecordLeftOutDoesNotHoldBackItsBatch(): void
+    {
+        $clock    = new MockClock(self::START_TIME);
+        $queue    = new QueueStub([new EmailEventBatch([Events::opened(1), Events::opened(2), Events::opened(3)])], $clock);
+        $producer = new ProducerStub(tooLargeKey: 'user-2');
+        $tester   = $this->tester($queue, $producer, new SpyLogger(), $clock);
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+        self::assertSame(['user-1', 'user-3'], array_map(static fn (KafkaRecord $record): string => $record->key, $producer->delivered));
+        self::assertCount(1, $queue->acknowledged);
+        self::assertSame("2 events relayed.\n", $tester->getDisplay());
+    }
+
+    /**
      * No new batch is started once the time limit has passed, time spent writing to Kafka included.
      *
      * @return void
@@ -307,7 +380,7 @@ final class RelayCommandTest extends AbstractParametersTestCase
             new AvroEncoder(),
             $producer,
             $clock,
-            $logger,
+            new FailureLog($logger),
         );
 
         return new CommandTester($command);

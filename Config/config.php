@@ -19,6 +19,7 @@ return [
         'kafka_email_events_schema_id'             => 0,
         'kafka_email_events_security_protocol'     => 'plaintext',
         'kafka_email_events_sasl_mechanism'        => '',
+        'kafka_email_events_ca_file'               => '',
         'kafka_email_events_delivery_timeout_ms'   => 30000,
     ],
 ];

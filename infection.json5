@@ -8,6 +8,7 @@
             "Event",
             "EventListener",
             "Kafka",
+            "Logging",
             "Messenger",
             "Settings"
         ],
@@ -19,6 +20,7 @@
         "configDir": ".",
         "customPath": "../../bin/phpunit"
     },
+    "testFrameworkOptions": "--exclude-group=librdkafka",
     "tmpDir": "../../var/cache/infection-kafka-email-events",
     "logs": {
         "text": "../../var/logs/infection-kafka-email-events.log",

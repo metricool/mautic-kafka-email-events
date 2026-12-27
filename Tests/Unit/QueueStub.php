@@ -46,7 +46,7 @@ final class QueueStub implements ReceiverInterface
     /**
      * A queue that hands out one message per call, as RabbitMQ does.
      *
-     * @param list<object>   $messages   Messages in the queue, in order
+     * @param list<object>   $messages   Messages in the queue, in order. An exception is thrown when its turn comes, as the AMQP transport does
      * @param MockClock|null $clock      Clock moved one second forward on every read, as a read takes time, or null to leave time alone
      * @param bool           $isYielding Whether reads hand out a generator, as the AMQP transport does, instead of an array
      */
@@ -62,13 +62,20 @@ final class QueueStub implements ReceiverInterface
      * Hand out the next message, or nothing when the queue is empty.
      *
      * @return iterable<Envelope> Zero or one message
+     *
+     * @throws \Throwable When the next message is an exception
      */
     public function get(): iterable
     {
         ++$this->readCount;
         $this->clock?->sleep(1);
 
-        $next      = array_shift($this->waiting);
+        $next    = array_shift($this->waiting);
+        $message = $next?->getMessage();
+        if ($message instanceof \Throwable) {
+            throw $message;
+        }
+
         $envelopes = null === $next ? [] : [$next];
         array_push($this->unacknowledged, ...$envelopes);
 

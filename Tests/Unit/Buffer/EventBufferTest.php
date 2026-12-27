@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\Buffer;
 
 use MauticPlugin\KafkaEmailEventsBundle\Buffer\EventBuffer;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
 use MauticPlugin\KafkaEmailEventsBundle\Message\EmailEventBatch;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\AbstractParametersTestCase;
@@ -179,6 +180,6 @@ final class EventBufferTest extends AbstractParametersTestCase
             EventSettings::BATCH_MAX_AGE_SECONDS => 10,
         ]));
 
-        return new EventBuffer($settings, $bus, $clock, $logger);
+        return new EventBuffer($settings, $bus, $clock, new FailureLog($logger));
     }
 }
