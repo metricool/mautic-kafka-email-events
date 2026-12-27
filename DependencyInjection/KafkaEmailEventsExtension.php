@@ -16,7 +16,7 @@ final class KafkaEmailEventsExtension extends Extension implements PrependExtens
 {
     public const TRANSPORT = 'email_events';
 
-    public const QUEUE_MAX_MESSAGES = 200;
+    public const QUEUE_MAX_BYTES = 500_000_000;
 
     public const CONFIRM_TIMEOUT_SECONDS = 5;
 
@@ -56,7 +56,7 @@ final class KafkaEmailEventsExtension extends Extension implements PrependExtens
     }
 
     /**
-     * Return the transport configuration: its own exchange and queue, a hard length cap that rejects new batches, and publish confirms.
+     * Return the transport configuration: its own exchange and queue, a size cap that rejects new batches, and publish confirms.
      *
      * @return array<string, mixed> Messenger transport configuration
      */
@@ -70,8 +70,8 @@ final class KafkaEmailEventsExtension extends Extension implements PrependExtens
                 'queues'   => [
                     self::TRANSPORT => [
                         'arguments' => [
-                            'x-max-length' => self::QUEUE_MAX_MESSAGES,
-                            'x-overflow'   => 'reject-publish',
+                            'x-max-length-bytes' => self::QUEUE_MAX_BYTES,
+                            'x-overflow'         => 'reject-publish',
                         ],
                     ],
                 ],

@@ -65,7 +65,7 @@ final class KafkaEmailEventsExtensionTest extends TestCase
     }
 
     /**
-     * The transport has its own exchange and queue, the queue is capped and rejects new batches when full, publishes are confirmed, failures are never retried through delay queues, and the body is plain JSON.
+     * The transport has its own exchange and queue, the queue is capped by size and rejects new batches when full, publishes are confirmed, failures are never retried through delay queues, and the body is plain JSON.
      *
      * @return void
      */
@@ -79,8 +79,8 @@ final class KafkaEmailEventsExtensionTest extends TestCase
                 'queues'   => [
                     'email_events' => [
                         'arguments' => [
-                            'x-max-length' => 200,
-                            'x-overflow'   => 'reject-publish',
+                            'x-max-length-bytes' => 500_000_000,
+                            'x-overflow'         => 'reject-publish',
                         ],
                     ],
                 ],
