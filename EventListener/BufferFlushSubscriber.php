@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MauticPlugin\KafkaEmailEventsBundle\EventListener;
 
 use MauticPlugin\KafkaEmailEventsBundle\Buffer\EventBuffer;
+use MauticPlugin\KafkaEmailEventsBundle\Buffer\UnconfirmedSends;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -17,10 +18,13 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
     /**
      * Queue buffered events when a request, a command or a worker ends, and when a worker goes idle or its batch is due.
      *
-     * @param EventBuffer $buffer Buffer of waiting events
+     * @param UnconfirmedSends $unconfirmedSends Sends that can still fail, checked before each queueing
+     * @param EventBuffer      $buffer           Buffer of waiting events
      */
-    public function __construct(private readonly EventBuffer $buffer)
-    {
+    public function __construct(
+        private readonly UnconfirmedSends $unconfirmedSends,
+        private readonly EventBuffer $buffer,
+    ) {
     }
 
     /**
@@ -46,6 +50,7 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
      */
     public function flush(): void
     {
+        $this->unconfirmedSends->confirmAll();
         $this->buffer->flush();
     }
 
@@ -56,6 +61,7 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
      */
     public function flushWhenDue(): void
     {
+        $this->unconfirmedSends->confirmWhenDue();
         $this->buffer->flushWhenDue();
     }
 
@@ -69,9 +75,9 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
     public function onWorkerRunning(WorkerRunningEvent $event): void
     {
         if ($event->isWorkerIdle()) {
-            $this->buffer->flush();
+            $this->flush();
         }
 
-        $this->buffer->flushWhenDue();
+        $this->flushWhenDue();
     }
 }
