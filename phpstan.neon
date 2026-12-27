@@ -27,6 +27,10 @@ parameters:
 			identifier: catch.neverThrown
 			path: Command/RelayCommand.php
 		-
+			identifier: symfony.singleArgEventDispatch
+			path: Tests/*
+			reportUnmatched: false
+		-
 			identifier: symplify.classNameRespectsParentSuffix
 			reportUnmatched: false
 		-
