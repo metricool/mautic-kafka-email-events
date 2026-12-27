@@ -20,7 +20,7 @@ final class EventIdFactory
      */
     public function emailSent(string $environment, int $statId): string
     {
-        return $this->idOf($environment.':email_sent:'.$statId);
+        return $this->idOf($environment, EventName::EmailSent, $statId);
     }
 
     /**
@@ -34,7 +34,7 @@ final class EventIdFactory
      */
     public function emailOpened(string $environment, int $statId, int $openTime): string
     {
-        return $this->idOf($environment.':email_opened:'.$statId.':'.$openTime);
+        return $this->idOf($environment, EventName::EmailOpened, $statId, $openTime);
     }
 
     /**
@@ -47,34 +47,36 @@ final class EventIdFactory
      */
     public function emailLinkClicked(string $environment, int $hitId): string
     {
-        return $this->idOf($environment.':email_link_clicked:'.$hitId);
+        return $this->idOf($environment, EventName::EmailLinkClicked, $hitId);
     }
 
     /**
      * Return the id of a bounce, complaint or unsubscribe, built from the contact, the email and the time the change was added, since Mautic rewrites some of those rows in place.
      *
-     * @param string   $environment Environment name
-     * @param string   $eventName   Event name
-     * @param int      $contactId   Contact id
-     * @param int|null $emailId     Email id, null when the change came from no email
-     * @param int      $addedTime   Time the change was added, epoch milliseconds
+     * @param string    $environment Environment name
+     * @param EventName $eventName   Event name
+     * @param int       $contactId   Contact id
+     * @param int|null  $emailId     Email id, null when the change came from no email
+     * @param int       $addedTime   Time the change was added, epoch milliseconds
      *
      * @return string UUID version 5
      */
-    public function contactChange(string $environment, string $eventName, int $contactId, ?int $emailId, int $addedTime): string
+    public function contactChange(string $environment, EventName $eventName, int $contactId, ?int $emailId, int $addedTime): string
     {
-        return $this->idOf($environment.':'.$eventName.':'.$contactId.':'.($emailId ?? 0).':'.$addedTime);
+        return $this->idOf($environment, $eventName, $contactId, $emailId ?? 0, $addedTime);
     }
 
     /**
-     * Return the UUID version 5 of a name in the plugin's namespace.
+     * Return the UUID version 5 of an event's environment, name and source numbers, in the plugin's namespace.
      *
-     * @param string $name Event name with its source ids
+     * @param string    $environment      Environment name
+     * @param EventName $eventName        Event name
+     * @param int       ...$sourceNumbers Ids and times that name the fact in Mautic
      *
      * @return string UUID version 5
      */
-    private function idOf(string $name): string
+    private function idOf(string $environment, EventName $eventName, int ...$sourceNumbers): string
     {
-        return Uuid::uuid5(self::NAMESPACE, $name)->toString();
+        return Uuid::uuid5(self::NAMESPACE, implode(':', [$environment, $eventName->value, ...$sourceNumbers]))->toString();
     }
 }
