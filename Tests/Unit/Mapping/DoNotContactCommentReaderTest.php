@@ -117,6 +117,25 @@ final class DoNotContactCommentReaderTest extends AbstractRecordsTestCase
     }
 
     /**
+     * A comment and a reason that are numbers are read like any other text, although PHP turns such names in the settings into numbers.
+     *
+     * @return void
+     */
+    public function testReadsCommentsAndReasonsThatAreNumbers(): void
+    {
+        $reader = $this->reader([MappingSettings::UNSUBSCRIBE_SOURCES => ['2026' => 'preference_center'], MappingSettings::UNSUBSCRIBE_REASONS => ['3' => 'too_many_emails']]);
+
+        self::assertEquals(
+            new ContactChange(EventName::EmailUnsubscribed, ['unsubscribeSource' => 'preference_center', 'unsubscribeReason' => null]),
+            $reader->contactChange(DoNotContact::UNSUBSCRIBED, '2026'),
+        );
+        self::assertEquals(
+            new ContactChange(EventName::EmailUnsubscribed, ['unsubscribeSource' => 'preference_center', 'unsubscribeReason' => 'too_many_emails']),
+            $reader->contactChange(DoNotContact::UNSUBSCRIBED, '2026 3'),
+        );
+    }
+
+    /**
      * An entry nobody asked for from an email gives nothing: a form without the consent box, an import, a rule, a colleague, the API, and a contact who can be emailed again.
      *
      * @param int    $reason  Reason of the entry

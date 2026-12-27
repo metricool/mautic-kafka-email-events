@@ -26,7 +26,7 @@ final class MappingSettings
     /**
      * Return the yes or no contact field that marks each plan. The first field that says yes names the contact's plan.
      *
-     * @return array<string, string> Contact field aliases by plan name
+     * @return array<int|string, string> Contact field aliases by plan name, which PHP keeps as a number when it is one
      */
     public function planFields(): array
     {
@@ -36,7 +36,7 @@ final class MappingSettings
     /**
      * Return the Do Not Contact comments that mean a person unsubscribed from an email, besides Mautic's own.
      *
-     * @return array<string, string> Unsubscribe sources by the start of the comment
+     * @return array<int|string, string> Unsubscribe sources by the start of the comment, which PHP keeps as a number when it is one
      */
     public function unsubscribeSources(): array
     {
@@ -46,7 +46,7 @@ final class MappingSettings
     /**
      * Return the reason each text behind such a comment stands for.
      *
-     * @return array<string, string> Unsubscribe reasons by the text after the start of the comment
+     * @return array<int|string, string> Unsubscribe reasons by the text after the start of the comment, which PHP keeps as a number when it is one
      */
     public function unsubscribeReasons(): array
     {
@@ -58,18 +58,12 @@ final class MappingSettings
      *
      * @param string $name Parameter name
      *
-     * @return array<string, string> The texts
+     * @return array<int|string, string> The texts
      */
     private function texts(string $name): array
     {
         $values = $this->parameters->get($name, []);
-        $texts  = [];
-        foreach (is_array($values) ? $values : [] as $key => $value) {
-            if (is_string($value) && '' !== $value) {
-                $texts[(string) $key] = $value;
-            }
-        }
 
-        return $texts;
+        return array_filter(is_array($values) ? $values : [], static fn (mixed $value): bool => is_string($value) && '' !== $value);
     }
 }

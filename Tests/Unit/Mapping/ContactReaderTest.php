@@ -57,6 +57,16 @@ final class ContactReaderTest extends AbstractRecordsTestCase
     }
 
     /**
+     * A plan named with a number is still text, although PHP turns such a name into a number.
+     *
+     * @return void
+     */
+    public function testAPlanNamedWithANumberIsText(): void
+    {
+        self::assertSame('2', $this->contactReader([MappingSettings::PLAN_FIELDS => ['1' => 'has_paid', '2' => 'is_free']])->sendContact(['has_paid' => 0, 'is_free' => 1])->plan);
+    }
+
+    /**
      * An empty user id and 0 mean the contact has no user.
      *
      * @param mixed       $fieldValue     Value of the user id field

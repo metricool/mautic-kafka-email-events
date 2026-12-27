@@ -78,7 +78,7 @@ final class ContactReader
             }
 
             if (filter_var($fields[$fieldAlias], FILTER_VALIDATE_BOOL)) {
-                return $plan;
+                return (string) $plan;
             }
         }
 

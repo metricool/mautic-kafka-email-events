@@ -106,7 +106,8 @@ final class DoNotContactCommentReader
             return self::buildUnsubscribeChange(self::MAUTIC_LINK, null);
         }
 
-        foreach ($this->settings->unsubscribeSources() as $commentStart => $source) {
+        foreach ($this->settings->unsubscribeSources() as $configuredComment => $source) {
+            $commentStart = (string) $configuredComment;
             if ($comment === $commentStart) {
                 return self::buildUnsubscribeChange($source, null);
             }
