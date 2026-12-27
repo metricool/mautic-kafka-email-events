@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace MauticPlugin\KafkaEmailEventsBundle\EventListener;
 
 use MauticPlugin\KafkaEmailEventsBundle\Buffer\EventBuffer;
+use MauticPlugin\KafkaEmailEventsBundle\Buffer\UnconfirmedSends;
+use MauticPlugin\KafkaEmailEventsBundle\Logging\LostEventLog;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -17,10 +19,15 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
     /**
      * Queue buffered events when a request, a command or a worker ends, and when a worker goes idle or its batch is due.
      *
-     * @param EventBuffer $buffer Buffer of waiting events
+     * @param UnconfirmedSends $unconfirmedSends Sends that can still fail, checked before each queueing
+     * @param EventBuffer      $buffer           Buffer of waiting events
+     * @param LostEventLog     $lostEventLog     Log for events that could not be collected
      */
-    public function __construct(private readonly EventBuffer $buffer)
-    {
+    public function __construct(
+        private readonly UnconfirmedSends $unconfirmedSends,
+        private readonly EventBuffer $buffer,
+        private readonly LostEventLog $lostEventLog,
+    ) {
     }
 
     /**
@@ -31,22 +38,23 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            KernelEvents::TERMINATE           => ['flush', -1024],
-            ConsoleEvents::TERMINATE          => ['flush', -1024],
-            WorkerStoppedEvent::class         => ['flush', -1024],
+            KernelEvents::TERMINATE           => ['finishWork', -1024],
+            ConsoleEvents::TERMINATE          => ['finishWork', -1024],
+            WorkerStoppedEvent::class         => ['finishWork', -1024],
             WorkerMessageHandledEvent::class  => ['flushWhenDue', -1024],
             WorkerRunningEvent::class         => ['onWorkerRunning', -1024],
         ];
     }
 
     /**
-     * Queue every waiting event.
+     * Queue every waiting event, and log the lost ones the log does not have yet.
      *
      * @return void
      */
-    public function flush(): void
+    public function finishWork(): void
     {
-        $this->buffer->flush();
+        $this->flush();
+        $this->lostEventLog->writeLostCount();
     }
 
     /**
@@ -56,6 +64,7 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
      */
     public function flushWhenDue(): void
     {
+        $this->unconfirmedSends->confirmWhenDue();
         $this->buffer->flushWhenDue();
     }
 
@@ -69,9 +78,20 @@ final class BufferFlushSubscriber implements EventSubscriberInterface
     public function onWorkerRunning(WorkerRunningEvent $event): void
     {
         if ($event->isWorkerIdle()) {
-            $this->buffer->flush();
+            $this->flush();
         }
 
-        $this->buffer->flushWhenDue();
+        $this->flushWhenDue();
+    }
+
+    /**
+     * Queue every waiting event.
+     *
+     * @return void
+     */
+    private function flush(): void
+    {
+        $this->unconfirmedSends->confirmAll();
+        $this->buffer->flush();
     }
 }

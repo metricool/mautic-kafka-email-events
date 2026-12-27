@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\Event;
 
 use MauticPlugin\KafkaEmailEventsBundle\Event\EventIdFactory;
+use MauticPlugin\KafkaEmailEventsBundle\Event\EventName;
 use PHPUnit\Framework\TestCase;
 
 final class EventIdFactoryTest extends TestCase
@@ -55,8 +56,8 @@ final class EventIdFactoryTest extends TestCase
     {
         $factory = new EventIdFactory();
 
-        self::assertSame('98cfc001-c300-54ce-b4c1-4f1623023dba', $factory->contactChange('lab', 'email_bounced', 987656, 4321, 1796116000000));
-        self::assertSame('7fd6e348-6b0f-5c2a-85a2-83642bf12354', $factory->contactChange('lab', 'email_marked_as_spam', 987657, 4321, 1796120000000));
-        self::assertSame('434d9778-cdc4-5db5-8bbd-fad2bee3f77e', $factory->contactChange('lab', 'email_unsubscribed', 987654, null, 1796119380000));
+        self::assertSame('98cfc001-c300-54ce-b4c1-4f1623023dba', $factory->contactChange('lab', EventName::EmailBounced, 987656, 4321, 1796116000000));
+        self::assertSame('7fd6e348-6b0f-5c2a-85a2-83642bf12354', $factory->contactChange('lab', EventName::EmailMarkedAsSpam, 987657, 4321, 1796120000000));
+        self::assertSame('434d9778-cdc4-5db5-8bbd-fad2bee3f77e', $factory->contactChange('lab', EventName::EmailUnsubscribed, 987654, null, 1796119380000));
     }
 }

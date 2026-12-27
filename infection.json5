@@ -4,11 +4,14 @@
         "directories": [
             "Buffer",
             "Command",
+            "DataObject",
+            "Database",
             "DependencyInjection",
             "Event",
             "EventListener",
             "Kafka",
             "Logging",
+            "Mapping",
             "Messenger",
             "Settings"
         ],
@@ -20,7 +23,7 @@
         "configDir": ".",
         "customPath": "../../bin/phpunit"
     },
-    "testFrameworkOptions": "--exclude-group=librdkafka",
+    "testFrameworkOptions": "--exclude-group=librdkafka --exclude-group=functional",
     "tmpDir": "../../var/cache/infection-kafka-email-events",
     "logs": {
         "text": "../../var/logs/infection-kafka-email-events.log",
