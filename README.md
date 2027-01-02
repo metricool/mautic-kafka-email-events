@@ -32,7 +32,7 @@ Every event has these properties too, `null` when Mautic does not know the value
 |---|---|
 | `source` | `mautic` |
 | `environment` | The environment in the settings |
-| `contractVersion` | `1`, raised when a name or a key changes |
+| `contractVersion` | `1`, raised when a name or a key is renamed or removed, or gets another type. A new one does not raise it |
 | `mauticContactId` | Contact id |
 | `emailId`, `emailName`, `emailLanguage`, `emailCategory` | The email: its id, internal name, language and category alias |
 | `sendType` | What sent it: `segment`, `campaign`, `api`, `form` or `other` |

@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 final class EventContractTest extends TestCase
 {
     /**
-     * The names and keys readers depend on. A change here breaks their queries, so it needs a new contract version.
+     * The names and keys readers depend on. Renaming or removing one breaks their queries, so it needs a new contract version. A new one does not.
      *
      * @param class-string<\BackedEnum> $enumClass      Enum of the contract
      * @param list<string>              $expectedValues Values expected, in order
