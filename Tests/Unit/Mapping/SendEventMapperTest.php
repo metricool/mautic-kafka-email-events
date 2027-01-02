@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\Mapping;
 
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Event\PageHitEvent;
 use MauticPlugin\KafkaEmailEventsBundle\DataObject\SendContact;
 use MauticPlugin\KafkaEmailEventsBundle\Event\EventIdFactory;
+use MauticPlugin\KafkaEmailEventsBundle\Mapping\DeviceTypeReader;
 use MauticPlugin\KafkaEmailEventsBundle\Mapping\EmailEventBuilder;
 use MauticPlugin\KafkaEmailEventsBundle\Mapping\SendDetailsReader;
 use MauticPlugin\KafkaEmailEventsBundle\Mapping\SendEventMapper;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\AbstractRecordsTestCase;
+use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\DeviceDetectorFactoryStub;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 
 final class SendEventMapperTest extends AbstractRecordsTestCase
 {
@@ -114,7 +118,7 @@ final class SendEventMapperTest extends AbstractRecordsTestCase
     }
 
     /**
-     * An open belongs to its send, at the time of this open.
+     * An open belongs to its send, at the time and on the device of this open.
      *
      * @return void
      */
@@ -129,8 +133,8 @@ final class SendEventMapperTest extends AbstractRecordsTestCase
             'eventTime'  => 1796116500000,
             'userId'     => '100200300',
             'contactId'  => 987654,
-            'properties' => self::properties(),
-        ], $this->mapper()->openedEvent($sendRecord)?->toArray());
+            'properties' => self::properties() + ['deviceType' => 'desktop'],
+        ], $this->mapper()->openedEvent(self::open($sendRecord))?->toArray());
     }
 
     /**
@@ -145,9 +149,9 @@ final class SendEventMapperTest extends AbstractRecordsTestCase
         $withoutId = self::withoutId();
         $withoutId->setLastOpened(new \DateTime());
 
-        self::assertNull($this->mapper()->openedEvent(self::sendRecord(55500001, self::contact())));
-        self::assertNull($this->mapper()->openedEvent($withoutContact));
-        self::assertNull($this->mapper()->openedEvent($withoutId));
+        self::assertNull($this->mapper()->openedEvent(self::open(self::sendRecord(55500001, self::contact()))));
+        self::assertNull($this->mapper()->openedEvent(self::open($withoutContact)));
+        self::assertNull($this->mapper()->openedEvent(self::open($withoutId)));
     }
 
     /**
@@ -238,7 +242,7 @@ final class SendEventMapperTest extends AbstractRecordsTestCase
 
         $events = json_encode([
             $mapper->sentEvent($sendRecord, new SendContact('100200300', 'free'))?->toArray(),
-            $mapper->openedEvent($sendRecord)?->toArray(),
+            $mapper->openedEvent(self::open($sendRecord))?->toArray(),
             $mapper->clickedEvent(self::pageHit(self::clickHit(), ['stat' => 'hash-55500001']))?->toArray(),
         ], JSON_THROW_ON_ERROR);
 
@@ -258,7 +262,22 @@ final class SendEventMapperTest extends AbstractRecordsTestCase
         $settings = new EventSettings($this->parameters(self::SETTINGS));
         $records  = $this->records();
 
-        return new SendEventMapper($settings, new EventIdFactory(), new EmailEventBuilder($settings), $this->contactReader(), new SendDetailsReader($records), $records);
+        return new SendEventMapper($settings, new EventIdFactory(), new EmailEventBuilder($settings), $this->contactReader(), new SendDetailsReader($records), new DeviceTypeReader(new DeviceDetectorFactoryStub()), $records);
+    }
+
+    /**
+     * Return Mautic's event of an open in a browser of a computer.
+     *
+     * @param Stat $sendRecord Send record of the opened email
+     *
+     * @return EmailOpenEvent The event
+     */
+    private static function open(Stat $sendRecord): EmailOpenEvent
+    {
+        return new EmailOpenEvent($sendRecord, new Request(server: [
+            'HTTP_USER_AGENT' => 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+            'REMOTE_ADDR'     => '192.0.2.1',
+        ]));
     }
 
     /**

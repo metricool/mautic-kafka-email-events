@@ -34,6 +34,8 @@ enum PropertyKey: string
 
     case Plan = 'plan';
 
+    case DeviceType = 'deviceType';
+
     case LinkUrl = 'linkUrl';
 
     case LinkHost = 'linkHost';

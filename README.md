@@ -20,7 +20,7 @@ Mautic keeps all its own statistics. The plugin only copies events out.
 | Event | When | Properties of its own |
 |---|---|---|
 | `email_sent` | An email was sent to a contact. An email to a Mautic user about a contact does not count | `plan` |
-| `email_opened` | Each open Mautic records. Opens of the same email by the same contact in the same second share one id | |
+| `email_opened` | Each open Mautic records. Opens of the same email by the same contact in the same second share one id | `deviceType`, as Mautic names it, such as `desktop` or `smartphone`, and `unknown` when Mautic finds none |
 | `email_link_clicked` | Each click on a tracked link | `linkUrl`, `linkHost` |
 | `email_bounced` | A contact became Do Not Contact for email because of a bounce | `bounceType`, `bounceSubtype`, `smtpStatus` |
 | `email_marked_as_spam` | A contact became Do Not Contact for email because of a spam complaint | `complaintType` |
