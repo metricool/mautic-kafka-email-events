@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 final class EventContractTest extends TestCase
 {
     /**
-     * The names and keys readers depend on. A change here breaks their queries, so it needs a new contract version.
+     * The names and keys readers depend on. Renaming or removing one breaks their queries, so it needs a new contract version. A new one does not.
      *
      * @param class-string<\BackedEnum> $enumClass      Enum of the contract
      * @param list<string>              $expectedValues Values expected, in order
@@ -37,7 +37,7 @@ final class EventContractTest extends TestCase
         yield 'event names' => [EventName::class, ['email_sent', 'email_opened', 'email_link_clicked', 'email_bounced', 'email_marked_as_spam', 'email_unsubscribed']];
         yield 'property keys' => [PropertyKey::class, [
             'source', 'environment', 'contractVersion', 'mauticContactId', 'emailId', 'emailName', 'emailLanguage', 'emailCategory', 'sendType', 'segmentId', 'campaignId', 'campaignEventId', 'statId',
-            'plan', 'linkUrl', 'linkHost', 'bounceType', 'bounceSubtype', 'smtpStatus', 'complaintType', 'unsubscribeSource', 'unsubscribeReason',
+            'plan', 'deviceType', 'linkUrl', 'linkHost', 'bounceType', 'bounceSubtype', 'smtpStatus', 'complaintType', 'unsubscribeSource', 'unsubscribeReason',
         ]];
         yield 'send types' => [SendType::class, ['segment', 'campaign', 'api', 'form', 'other']];
         yield 'bounce types' => [BounceType::class, ['hard', 'undetermined', 'invalid_address']];

@@ -25,6 +25,7 @@ use MauticPlugin\KafkaEmailEventsBundle\Event\EventIdFactory;
 use MauticPlugin\KafkaEmailEventsBundle\EventListener\EmailEventSubscriber;
 use MauticPlugin\KafkaEmailEventsBundle\Logging\FailureLog;
 use MauticPlugin\KafkaEmailEventsBundle\Logging\LostEventLog;
+use MauticPlugin\KafkaEmailEventsBundle\Mapping\DeviceTypeReader;
 use MauticPlugin\KafkaEmailEventsBundle\Mapping\DoNotContactCommentReader;
 use MauticPlugin\KafkaEmailEventsBundle\Mapping\DoNotContactEventMapper;
 use MauticPlugin\KafkaEmailEventsBundle\Mapping\EmailEventBuilder;
@@ -35,6 +36,7 @@ use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\MappingSettings;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\AbstractRecordsTestCase;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\BusSpy;
+use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\DeviceDetectorFactoryStub;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\SpyLogger;
 use MauticPlugin\KafkaEmailEventsBundle\Tests\Unit\TranslatorStub;
 use Symfony\Component\Clock\MockClock;
@@ -235,7 +237,7 @@ final class EmailEventSubscriberTest extends AbstractRecordsTestCase
             $eventSettings,
             $contactReader,
             new SendContacts(),
-            new SendEventMapper($eventSettings, new EventIdFactory(), $eventBuilder, $contactReader, new SendDetailsReader($records), $records),
+            new SendEventMapper($eventSettings, new EventIdFactory(), $eventBuilder, $contactReader, new SendDetailsReader($records), new DeviceTypeReader(new DeviceDetectorFactoryStub()), $records),
             new DoNotContactEventMapper($eventSettings, new EventIdFactory(), $eventBuilder, $contactReader, new DoNotContactCommentReader(new TranslatorStub(), new MappingSettings($parameters)), $records, $this->clock),
             $this->unconfirmedSends,
             $this->buffer,

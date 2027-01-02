@@ -20,7 +20,7 @@ Mautic keeps all its own statistics. The plugin only copies events out.
 | Event | When | Properties of its own |
 |---|---|---|
 | `email_sent` | An email was sent to a contact. An email to a Mautic user about a contact does not count | `plan` |
-| `email_opened` | Each open Mautic records. Opens of the same email by the same contact in the same second share one id | |
+| `email_opened` | Each open Mautic records. Opens of the same email by the same contact in the same second share one id | `deviceType`, as Mautic names it, such as `desktop` or `smartphone`, and `unknown` when Mautic finds none |
 | `email_link_clicked` | Each click on a tracked link | `linkUrl`, `linkHost` |
 | `email_bounced` | A contact became Do Not Contact for email because of a bounce | `bounceType`, `bounceSubtype`, `smtpStatus` |
 | `email_marked_as_spam` | A contact became Do Not Contact for email because of a spam complaint | `complaintType` |
@@ -32,7 +32,7 @@ Every event has these properties too, `null` when Mautic does not know the value
 |---|---|
 | `source` | `mautic` |
 | `environment` | The environment in the settings |
-| `contractVersion` | `1`, raised when a name or a key changes |
+| `contractVersion` | `1`, raised when a name or a key is renamed or removed, or gets another type. A new one does not raise it |
 | `mauticContactId` | Contact id |
 | `emailId`, `emailName`, `emailLanguage`, `emailCategory` | The email: its id, internal name, language and category alias |
 | `sendType` | What sent it: `segment`, `campaign`, `api`, `form` or `other` |

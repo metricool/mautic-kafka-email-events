@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MauticPlugin\KafkaEmailEventsBundle\Mapping;
 
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Event\PageHitEvent;
 use MauticPlugin\KafkaEmailEventsBundle\Database\MauticRecords;
@@ -17,18 +18,20 @@ use MauticPlugin\KafkaEmailEventsBundle\Event\EventIdFactory;
 use MauticPlugin\KafkaEmailEventsBundle\Event\EventName;
 use MauticPlugin\KafkaEmailEventsBundle\Event\PropertyKey;
 use MauticPlugin\KafkaEmailEventsBundle\Settings\EventSettings;
+use Symfony\Component\HttpFoundation\Request;
 
 final class SendEventMapper
 {
     /**
      * Turn Mautic's sends, opens and clicks into events.
      *
-     * @param EventSettings     $settings       Names the environment
-     * @param EventIdFactory    $eventIdFactory Makes the event ids
-     * @param EmailEventBuilder $eventBuilder   Builds the events
-     * @param ContactReader     $contactReader  Reads the contact's user id
-     * @param SendDetailsReader $sendReader     Reads what sent the email
-     * @param MauticRecords     $records        Mautic's records
+     * @param EventSettings     $settings         Names the environment
+     * @param EventIdFactory    $eventIdFactory   Makes the event ids
+     * @param EmailEventBuilder $eventBuilder     Builds the events
+     * @param ContactReader     $contactReader    Reads the contact's user id
+     * @param SendDetailsReader $sendReader       Reads what sent the email
+     * @param DeviceTypeReader  $deviceTypeReader Reads the device of an open
+     * @param MauticRecords     $records          Mautic's records
      */
     public function __construct(
         private readonly EventSettings $settings,
@@ -36,6 +39,7 @@ final class SendEventMapper
         private readonly EmailEventBuilder $eventBuilder,
         private readonly ContactReader $contactReader,
         private readonly SendDetailsReader $sendReader,
+        private readonly DeviceTypeReader $deviceTypeReader,
         private readonly MauticRecords $records,
     ) {
     }
@@ -72,14 +76,15 @@ final class SendEventMapper
     /**
      * Return the event of an open Mautic just recorded.
      *
-     * @param Stat $sendRecord Send record of the opened email
+     * @param EmailOpenEvent $open Open with the send record of the email and the request it came from
      *
      * @return EmailEvent|null The event, null when the send record has no contact any more
      */
-    public function openedEvent(Stat $sendRecord): ?EmailEvent
+    public function openedEvent(EmailOpenEvent $open): ?EmailEvent
     {
-        $openedAt = $sendRecord->getLastOpened();
-        $contact  = $sendRecord->getLead();
+        $sendRecord = $open->getStat();
+        $openedAt   = $sendRecord->getLastOpened();
+        $contact    = $sendRecord->getLead();
         if (null === $openedAt || null === $contact) {
             return null;
         }
@@ -90,13 +95,15 @@ final class SendEventMapper
         }
 
         $openTime = EmailEventBuilder::epochMilliseconds($openedAt);
+        /** @var Request $request */
+        $request = $open->getRequest();
 
         return $this->eventBuilder->build(
             EventName::EmailOpened,
             $this->eventIdFactory->emailOpened($this->settings->environment(), $subject->send->recordId, $openTime),
             $openTime,
             $subject,
-            [],
+            [PropertyKey::DeviceType->value => $this->deviceTypeReader->deviceTypeOf($request)],
         );
     }
 

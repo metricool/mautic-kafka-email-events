@@ -114,7 +114,7 @@ final class EmailEventSubscriber implements EventSubscriberInterface
      */
     public function onOpen(EmailOpenEvent $event): void
     {
-        $this->collect(fn () => $this->addToBuffer($this->sendEventMapper->openedEvent($event->getStat())));
+        $this->collect(fn () => $this->addToBuffer($this->sendEventMapper->openedEvent($event)));
     }
 
     /**

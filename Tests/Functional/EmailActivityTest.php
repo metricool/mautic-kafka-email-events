@@ -141,6 +141,8 @@ final class EmailActivityTest extends MauticMysqlTestCase
             );
         }
 
+        self::assertSame(['desktop'], self::propertyValues($openEvent, ['deviceType']));
+        self::assertSame(1, $this->countRows('lead_devices', "device = 'desktop'"));
         self::assertSame(['https://example.com/pricing?utm_source=mautic', 'example.com'], self::propertyValues($clickEvent, ['linkUrl', 'linkHost']));
         self::assertSame(1, $this->countRows('page_hits'));
         self::assertSame(1, $this->countRows('email_stats', 'open_count = 1'));
